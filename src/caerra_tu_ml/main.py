@@ -113,6 +113,7 @@ def run_inference(
         run_conf = recipes / f"defaults/{domain}.yaml"
 
         for member in members:
+            print("Running inference for member:", member, flush=True)
             seed = sample_seed(date.start, member, domain, namespace=namespace)
 
             encoding = {}

@@ -3,7 +3,7 @@ import functools
 import os
 import re
 import subprocess
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from subprocess import CalledProcessError
 
@@ -78,12 +78,14 @@ def validate_date(value: str | None) -> Date:
     try:
         if value is None:
             delay = get_production_delay()
-            date = datetime.now(UTC) - timedelta(days=delay)
+            date = datetime.now() - timedelta(days=delay)
+        elif len(value) > len("YYYY-mm-dd"):
+            raise ValueError
         else:
             date = datetime.fromisoformat(value)
     except ValueError:
         raise click.BadParameter(
-            f"requires a valid ISO 8601 format ('YYYY-mm-dd', 'YYYYmmdd'), got '{value}'"
+            f"requires a valid ISO 8601 formatted date ('YYYY-mm-dd', 'YYYYmmdd'), got '{value}'"
         )
 
     date = date.replace(hour=0, minute=0, second=0, microsecond=0)
