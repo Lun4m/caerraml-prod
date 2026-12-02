@@ -12,11 +12,19 @@ import earthkit.data as ekd
 import numpy as np
 from caerra_utils.prepare import Domain
 
-VARIABLES_TO_CLIP = ["2r", "tcc"]
+VARIABLES_WITH_PERCENT_UNIT = ("2r", "tcc")
+VARIABLES_WITH_ZERO_LOWER_BOUND = ("10fg", "tciwv")
+
 
 # Filename pattern for the inference files
-# actual pattern .../domain/grib/YYYY/YYYY-mm_nXX.grib2
+# The whole path is .../domain/grib/YYYY/YYYY-mm_nXX.grib2
 PATTERN = re.compile(r"\d+-\d+_n(\d+).grib2")
+
+# Values for the productDefinitionTemplateNumber variable
+# that we need to set when we have a "control" member.
+# We arbitrarily chose member 0.
+TEMPLATE_AN = 0
+TEMPLATE_FC = 8
 
 
 # Wrapper around ekd.Field that stores only the attributes we need
@@ -58,8 +66,8 @@ def write_fields(
     height_level = outdir / f"{stem}_hl_an.grib2"
     forecast_prev = outdir / f"{stem}_sfc_fc_prev.grib2"
 
-    # index for temperature field
-    idx = 0
+    temp_iter = iter(temperature)
+    curr_temp = next(temp_iter)
 
     with (
         ekd.create_target("file", surface_forecast) as sfc_fc,
@@ -68,33 +76,40 @@ def write_fields(
         ekd.create_target("file", forecast_prev) as fc_prev,
     ):
         for field in fields:
+            # NOTE: fields are chronologically sorted
+            if field.time > curr_temp.time:
+                curr_temp = next(temp_iter)
+
             # Switch from Physical to ML suite
             update = {"metadata.suiteName": domain.suite_name()}
 
-            if field.name in VARIABLES_TO_CLIP:
+            if field.name in VARIABLES_WITH_PERCENT_UNIT:
                 values = np.clip(field.values, 0.0, 100.0)
                 update["values"] = values
+            elif field.name in VARIABLES_WITH_ZERO_LOWER_BOUND:
+                values = np.maximum(field.values, 0.0)
+                update["values"] = values
             elif field.name == "mn2t":
-                values = np.minimum(field.values, temperature[idx].values)
+                values = np.minimum(field.values, curr_temp.values)
                 update["values"] = values
             elif field.name == "mx2t":
-                values = np.maximum(field.values, temperature[idx].values)
+                values = np.maximum(field.values, curr_temp.values)
                 update["values"] = values
-                idx += 1
 
             if field.type == "an":
                 update["metadata.significanceOfReferenceTime"] = 0
 
                 if member == "00":
-                    update["metadata.productDefinitionTemplateNumber"] = 0
+                    update["metadata.productDefinitionTemplateNumber"] = TEMPLATE_AN
 
                 out = hl_an if field.level == "hl" else sfc_an
             else:
-                if member == "00":
-                    update["metadata.productDefinitionTemplateNumber"] = 8
                 # surface forecast fields
-                # NOTE: valid time is used here,
-                # 00 == 21 (from previous day) + 3 hours
+                if member == "00":
+                    update["metadata.productDefinitionTemplateNumber"] = TEMPLATE_FC
+
+                # NOTE: here we check the forecast valid time
+                #       00 == 21 (from previous day) + 3 hours
                 out = fc_prev if field.time.hour == 00 else sfc_fc
 
             field.set(update)
