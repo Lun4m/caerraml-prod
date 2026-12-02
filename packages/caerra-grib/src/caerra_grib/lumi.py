@@ -186,7 +186,7 @@ def download_from_lumi(
     return dst
 
 
-def archive(domain: Domain, member: str, target: Path, log: str):
+def archive(domain: Domain, member: str, target: Path, log: str, database: str):
     cmd = (
         "../../scripts/mars/archive.sh",
         f"{target}",
@@ -194,6 +194,8 @@ def archive(domain: Domain, member: str, target: Path, log: str):
         f"{domain}",
         "--member",
         member,
+        "--db",
+        database,
         "&>",
         log,
     )
@@ -213,7 +215,9 @@ def parse_filename(file: Path) -> str:
     return f"{member:0>2}"
 
 
-def process(file: Path, domain: Domain, outdir: Path, archive_only: bool):
+def process(
+    file: Path, domain: Domain, outdir: Path, archive_only: bool, database: str
+):
     print(f"Processing file {file}")
     member = parse_filename(file)
 
@@ -224,7 +228,7 @@ def process(file: Path, domain: Domain, outdir: Path, archive_only: bool):
     for target in outdir.iterdir():
         print(f"Archiving {target} ({member=})")
         log = f"$CAERRA_LOGS/lumi-archive-{domain}-{outdir.name}.log"
-        archive(domain, member, target, log)
+        archive(domain, member, target, log, database)
 
 
 # 1) download 1 year (by month/member)
@@ -258,6 +262,13 @@ def process(file: Path, domain: Domain, outdir: Path, archive_only: bool):
     default=False,
     help="Whether to only archive data without splitting it",
 )
+@click.option(
+    "--db",
+    "database",
+    default="scratch",
+    type=click.Choice(("prod", "scratch")),
+    help="Which mars database to archive to",
+)
 def main(
     domain: Domain,
     year: int,
@@ -265,10 +276,14 @@ def main(
     archive_only: bool,
     include: str | None,
     workers: int | None,
+    database: str,
 ):
     lumi = Path(os.path.expandvars("$SCRATCH/lumi"))
     dst = lumi / domain / str(year)
     ncpus = len(os.sched_getaffinity(0))
+
+    print(f"Downloading to: {dst}")
+    print(f"CPU affinity set to: {ncpus}")
 
     if download:
         download_from_lumi(domain, year, dst, include, ncpus)
@@ -286,6 +301,7 @@ def main(
                 domain=domain,
                 outdir=outdir,
                 archive_only=archive_only,
+                database=database,
             ),
             dst.iterdir(),
         )

@@ -12,6 +12,7 @@ print_help() {
     echo "Optional arguments"
     echo "    --domain/-d DOMAIN          Domain to archive. Default: all domains. Choices: cerra, carra-east, carra-west"
     echo "    --member/-m MEMBER          Member to archive (as a single two digit number with leading zero, for example 00, 01). Default: all members."
+    echo "    --db                        Which database to archive to. Choices: [prod, scratch]. Default: scratch."
     exit 1
 }
 
@@ -41,7 +42,7 @@ while (($#)); do
         case $2 in
         prod) database=marser ;;
         scratch) database=marsscratch ;;
-        *) echo "Valid DBs are: prod, scratch. Got $2, defaulting to scratch" ;;
+        *) echo "Valid DBs are: [prod, scratch]. Got $2, defaulting to scratch" ;;
         esac
         shift 2
         ;;
